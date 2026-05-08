@@ -1,0 +1,125 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath, amssymb}
+\usepackage[margin=1in]{geometry}
+
+\newcommand{\Ncdf}{N}
+\newcommand{\Mbvn}{M}
+\newcommand{\df}{\mathrm{df}}
+
+\title{\texttt{bgn\_thorn.pricers} --- Mathematical Reference}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+Throughout, $\Ncdf(\cdot)$ is the standard univariate normal CDF, $\varphi(\cdot)$
+its density, and $\Mbvn(a, b; \rho)$ the standard bivariate normal CDF with
+correlation $\rho$, i.e. $\Mbvn(a, b; \rho) = \mathbb{P}(Z_1 \le a, Z_2 \le b)$
+for $(Z_1, Z_2) \sim \mathcal{N}(0, \Sigma_\rho)$ with unit variances and
+correlation $\rho$. Forwards are martingales under the pricing measure.
+
+\section{Black76Pricer}
+
+European option on a single futures contract $F$ under Black--76 dynamics,
+\[
+F(T) \;=\; F \cdot \exp\!\Big(\sigma \sqrt{T}\, Z - \tfrac{1}{2}\sigma^{2} T\Big),
+\qquad Z \sim \mathcal{N}(0, 1).
+\]
+
+\paragraph{Inputs.} Forward $F$, strike $K$, volatility $\sigma$, time to
+expiry $T$, discount factor $\df$, option sign $\omega \in \{+1, -1\}$ (call,
+put).
+
+\paragraph{Auxiliary quantities.}
+\[
+d_1 = \frac{\ln(F/K) + \tfrac{1}{2}\sigma^{2} T}{\sigma \sqrt{T}},
+\qquad
+d_2 = d_1 - \sigma \sqrt{T}.
+\]
+
+\paragraph{Price.}
+\[
+V \;=\; \omega \cdot \df \cdot \big[\, F \, \Ncdf(\omega \, d_1) \;-\; K \, \Ncdf(\omega \, d_2) \,\big].
+\]
+
+\paragraph{Greeks.}
+\[
+\Delta = \omega \cdot \df \cdot \Ncdf(\omega \, d_1),
+\quad
+\Gamma = \df \cdot \frac{\varphi(d_1)}{F \, \sigma \, \sqrt{T}},
+\quad
+\nu = \df \cdot F \, \varphi(d_1) \sqrt{T}.
+\]
+
+\section{StulzMinMaxPricer}
+
+European option on $\min(F_1, F_2)$ or $\max(F_1, F_2)$, where $F_1, F_2$ are
+two correlated futures with Black--76 dynamics:
+\[
+F_i(T) = F_i \cdot \exp\!\Big(\sigma_i \sqrt{T}\, Z_i - \tfrac{1}{2}\sigma_i^{2} T\Big),
+\qquad \mathrm{Corr}(Z_1, Z_2) = \rho.
+\]
+
+\paragraph{Inputs.} Forwards $F_1, F_2$, volatilities $\sigma_1, \sigma_2$,
+correlation $\rho$, strike $K$, time to expiry $T$, discount factor $\df$,
+option sign $\omega$.
+
+\paragraph{Auxiliary quantities.}
+\[
+\sigma_h^{2} \;=\; \sigma_1^{2} + \sigma_2^{2} - 2\rho\,\sigma_1\,\sigma_2,
+\]
+\[
+y_i \;=\; \frac{\ln(F_i / K) + \tfrac{1}{2}\sigma_i^{2} T}{\sigma_i \sqrt{T}},
+\qquad
+d \;=\; \frac{\ln(F_1 / F_2) + \tfrac{1}{2}\sigma_h^{2} T}{\sigma_h \sqrt{T}},
+\]
+\[
+\rho_1 \;=\; \frac{\sigma_1 - \rho \, \sigma_2}{\sigma_h},
+\qquad
+\rho_2 \;=\; \frac{\sigma_2 - \rho \, \sigma_1}{\sigma_h}.
+\]
+
+\paragraph{Call on the minimum.}
+\begin{align*}
+C_{\min}
+\;=\;\;& \df \cdot F_1 \cdot \Mbvn\!\left(y_1,\; -d;\; -\rho_1\right) \\
+{}+\;& \df \cdot F_2 \cdot \Mbvn\!\left(y_2,\; d - \sigma_h \sqrt{T};\; -\rho_2\right) \\
+{}-\;& \df \cdot K  \cdot \Mbvn\!\left(y_1 - \sigma_1 \sqrt{T},\; y_2 - \sigma_2 \sqrt{T};\; \rho\right).
+\end{align*}
+
+\paragraph{Put on the minimum (via parity).}
+\[
+C_{\min} - P_{\min}
+\;=\;
+\df \cdot \big[\, F_1 \, \Ncdf(-d) + F_2 \, \Ncdf(d - \sigma_h \sqrt{T}) - K \,\big].
+\]
+The bracketed term equals $\mathbb{E}\!\left[\min(F_1(T), F_2(T))\right] - K$
+under the pricing measure.
+
+\paragraph{Options on the maximum (via the min/max identity).}
+For any payoff strike $K$,
+\[
+\max(a, b) + \min(a, b) = a + b
+\quad\Longrightarrow\quad
+\big(F_1 - K\big)^{+} + \big(F_2 - K\big)^{+}
+\;=\;
+\big(\min - K\big)^{+} + \big(\max - K\big)^{+},
+\]
+hence
+\[
+C_{\max}(K) = C_1(K) + C_2(K) - C_{\min}(K),
+\qquad
+P_{\max}(K) = P_1(K) + P_2(K) - P_{\min}(K),
+\]
+where $C_i, P_i$ are vanilla Black--76 prices on $F_i$.
+
+\paragraph{Boundary cases.} If $\sigma_h \to 0$ (e.g.\ $\rho \to 1$ with
+$\sigma_1 = \sigma_2$), the two forwards become indistinguishable and the
+pricer falls back to a Black--76 price on $\min(F_1, F_2)$ (resp.\ the maximum)
+with volatility $\tfrac{1}{2}(\sigma_1 + \sigma_2)$. If $T = 0$, the price
+collapses to the discounted intrinsic $\df \cdot \big(\omega(\,U - K)\big)^{+}$
+with $U \in \{\min, \max\}(F_1, F_2)$.
+
+\end{document}
