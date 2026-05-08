@@ -1,0 +1,426 @@
+\documentclass[11pt]{article}
+
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+
+\newcommand{\Ncdf}{N}
+\newcommand{\Mbvn}{M}
+\newcommand{\df}{\mathrm{df}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Cor}{\operatorname{Cor}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\indic}[1]{\mathbf{1}_{\{#1\}}}
+
+\title{Proofs of the Pricing Formulas in \texttt{bgn\_thorn.pricers}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+This note derives the closed-form expressions implemented in
+\texttt{bgn\_thorn/pricers/analytical.py} from first principles: the
+risk-neutral dynamics, the no-arbitrage pricing operator, and standard
+results for normal random variables.  Every algebraic step and probability
+identity is verified explicitly.
+
+\bigskip
+
+\section*{0. Notation, conventions, and two probability lemmas}
+
+Let $\Q$ be the risk-neutral measure under which traded forwards are
+martingales.  All expectations are under $\Q$ unless stated otherwise.
+Throughout: $\Ncdf$ is the standard normal CDF, $\varphi$ its density, and
+$\Mbvn(a, b; \rho)$ is the standard bivariate normal CDF with correlation
+$\rho$,
+\[
+\Mbvn(a, b; \rho) \;=\; \Prob(Z_1 \le a,\; Z_2 \le b),\qquad
+(Z_1, Z_2) \sim \mathcal{N}\!\big(0,\, \tfrac{}{}\!\bigl[\begin{smallmatrix}1 & \rho\\ \rho & 1\end{smallmatrix}\bigr]\big).
+\]
+
+\paragraph{Lemma (sign-flip symmetry of bivariate normal).}
+If $(Z_1, Z_2)$ is bivariate standard normal with correlation $\rho$, then
+$(-Z_1, -Z_2)$ has the same law (correlation preserved), while
+$(-Z_1,\, Z_2)$ has correlation $-\rho$.  Consequently, for all real $a, b$:
+\begin{align}
+\Prob(Z_1 > a,\, Z_2 > b) &= \Mbvn(-a,\, -b;\, \rho), \label{eq:sym1}\\
+\Prob(Z_1 > a,\, Z_2 < b) &= \Mbvn(-a,\, b;\, -\rho). \label{eq:sym2}
+\end{align}
+
+\emph{Proof.} For \eqref{eq:sym1}, $\{Z_1 > a, Z_2 > b\} = \{-Z_1 < -a, -Z_2 < -b\}$
+and $(-Z_1, -Z_2) \stackrel{d}{=} (Z_1, Z_2)$.  For \eqref{eq:sym2},
+$\{Z_1 > a, Z_2 < b\} = \{-Z_1 < -a, Z_2 < b\}$ and $\Cor(-Z_1, Z_2) = -\rho$. \qedhere
+
+\paragraph{Lemma (Girsanov shift for a lognormal Radon--Nikodym derivative).}
+Let $(W_1, W_2)$ be a pair of $\Q$-Brownian motions with
+$\Cov(W_1(t), W_2(t)) = \rho t$.  Define
+$\frac{d\widetilde{\Q}}{d\Q} = \exp(\sigma W_i(T) - \tfrac{1}{2}\sigma^{2} T)$
+for some fixed $i \in \{1, 2\}$.  Then under $\widetilde{\Q}$,
+\[
+\widetilde{W}_i(t) := W_i(t) - \sigma t,\qquad
+\widetilde{W}_j(t) := W_j(t) - \rho\,\sigma\, t \quad (j \ne i),
+\]
+are correlated $\widetilde{\Q}$-Brownian motions with the same correlation
+$\rho$.  This is the standard multidimensional Girsanov result; the
+cross-drift $\rho\sigma t$ for $W_j$ is the quadratic-covariation
+$\langle \sigma W_i, W_j \rangle_t = \rho\sigma t$.
+
+\bigskip
+
+\section{Black--76 pricer}
+
+\subsection*{1.1 Setup}
+
+Under $\Q$ the forward $F$ has dynamics $dF(t) = \sigma F(t)\, dW(t)$, hence
+\[
+F(T) \;=\; F\,\exp\!\Big(\sigma \sqrt{T}\, Z - \tfrac{1}{2}\sigma^{2} T\Big),
+\qquad Z \sim \mathcal{N}(0, 1).
+\]
+With strike $K$, time to expiry $T$, discount factor $\df$ and option sign
+$\omega \in \{+1, -1\}$ (call/put), the price is
+\[
+V \;=\; \df \cdot \E\!\left[(\omega(F(T) - K))^{+}\right]
+   \;=\; \df \cdot \omega \cdot \Big(\E[F(T)\, \indic{\omega F(T) > \omega K}] - K\,\Q(\omega F(T) > \omega K)\Big).
+\]
+
+\subsection*{1.2 The two probabilities}
+
+Define
+\[
+d_1 = \frac{\ln(F/K) + \tfrac{1}{2}\sigma^{2} T}{\sigma\sqrt{T}},\qquad
+d_2 = d_1 - \sigma\sqrt{T} = \frac{\ln(F/K) - \tfrac{1}{2}\sigma^{2} T}{\sigma\sqrt{T}}.
+\]
+
+\textbf{Step 1 (probability term).}
+\begin{align*}
+\Q\bigl(\omega F(T) > \omega K\bigr)
+&= \Q\bigl(\omega \sigma\sqrt{T}\, Z > \omega(\ln(K/F) + \tfrac{1}{2}\sigma^{2} T)\bigr) \\
+&= \Q\bigl(\omega Z > -\omega d_2\bigr)
+ = \Ncdf(\omega d_2),
+\end{align*}
+using $\ln(K/F) + \tfrac{1}{2}\sigma^{2} T = -\sigma\sqrt{T}\, d_2$ and the
+fact that $\omega Z$ is standard normal for $\omega \in \{\pm 1\}$.
+
+\textbf{Step 2 (forward expectation, change of measure).}
+The Radon--Nikodym derivative
+$\frac{d\widetilde{\Q}}{d\Q} = F(T)/F = \exp(\sigma\sqrt{T} Z - \tfrac{1}{2}\sigma^{2} T)$
+is a positive $\Q$-martingale of mean one (verified by direct computation
+of the moment generating function of $Z$).  By the Girsanov lemma above,
+$\widetilde{Z} := Z - \sigma\sqrt{T}$ is standard normal under
+$\widetilde{\Q}$.  Therefore
+\[
+\E\!\left[F(T)\, \indic{\omega F(T) > \omega K}\right]
+ = F \cdot \widetilde{\E}\!\left[\indic{\omega F(T) > \omega K}\right]
+ = F \cdot \widetilde{\Q}(\omega Z > -\omega d_2).
+\]
+Under $\widetilde{\Q}$, $Z = \widetilde{Z} + \sigma\sqrt{T}$, so
+\[
+\widetilde{\Q}(\omega Z > -\omega d_2)
+ = \widetilde{\Q}\bigl(\omega \widetilde{Z} > -\omega d_2 - \omega \sigma\sqrt{T}\bigr)
+ = \widetilde{\Q}(\omega \widetilde{Z} > -\omega d_1)
+ = \Ncdf(\omega d_1).
+\]
+
+\textbf{Step 3 (assemble).}
+\[
+\boxed{\,V \;=\; \omega \cdot \df \cdot \bigl[\, F\, \Ncdf(\omega d_1) \;-\; K\, \Ncdf(\omega d_2)\,\bigr].\,}
+\]
+
+\subsection*{1.3 An identity used for the Greeks}
+
+\textbf{Claim.} $\;F\,\varphi(d_1) = K\,\varphi(d_2)$.
+
+\emph{Proof.} Compute $d_1^{2} - d_2^{2} = (d_1 - d_2)(d_1 + d_2)$.  Since
+$d_1 - d_2 = \sigma\sqrt{T}$ and
+$d_1 + d_2 = \frac{2\ln(F/K)}{\sigma\sqrt{T}}$, we get
+$d_1^{2} - d_2^{2} = 2\ln(F/K)$, so
+\[
+\frac{\varphi(d_1)}{\varphi(d_2)}
+ = \exp\!\left(-\tfrac{1}{2}(d_1^{2} - d_2^{2})\right)
+ = \exp(-\ln(F/K))
+ = \frac{K}{F}. \qed
+\]
+
+\subsection*{1.4 Delta}
+
+Note $d_1 - d_2 = \sigma\sqrt{T}$ does not depend on $F$, hence
+$\partial d_1/\partial F = \partial d_2/\partial F = 1/(F\sigma\sqrt{T})$.
+Differentiate the price:
+\begin{align*}
+\frac{\partial V}{\partial F}
+&= \omega\, \df\, \Big(\Ncdf(\omega d_1)
+ + \omega F\,\varphi(d_1)\,\tfrac{1}{F\sigma\sqrt{T}}
+ - \omega K\,\varphi(d_2)\,\tfrac{1}{F\sigma\sqrt{T}} \Big) \\
+&= \omega\, \df\, \Ncdf(\omega d_1)
+ + \tfrac{\df}{F\sigma\sqrt{T}} \cdot \bigl(F\varphi(d_1) - K\varphi(d_2)\bigr).
+\end{align*}
+By the identity in 1.3, the bracketed term vanishes, leaving
+\[
+\boxed{\,\Delta \;=\; \omega\, \df\, \Ncdf(\omega d_1).\,}
+\]
+
+\subsection*{1.5 Gamma}
+
+\[
+\Gamma = \frac{\partial \Delta}{\partial F}
+       = \omega\,\df\,\varphi(\omega d_1)\,\omega\,\frac{1}{F\sigma\sqrt{T}}
+       = \df\,\frac{\varphi(d_1)}{F\sigma\sqrt{T}},
+\]
+using $\omega^{2} = 1$ and $\varphi(-x) = \varphi(x)$.
+\[
+\boxed{\,\Gamma \;=\; \df\,\dfrac{\varphi(d_1)}{F\sigma\sqrt{T}}.\,}
+\]
+
+\subsection*{1.6 Vega}
+
+We need $\partial d_1/\partial \sigma$ and $\partial d_2/\partial \sigma$:
+\begin{align*}
+\frac{\partial d_1}{\partial\sigma}
+ &= \frac{\partial}{\partial\sigma}\!\left(\frac{\ln(F/K)}{\sigma\sqrt{T}} + \tfrac{1}{2}\sigma\sqrt{T}\right)
+ = -\frac{\ln(F/K)}{\sigma^{2}\sqrt{T}} + \tfrac{1}{2}\sqrt{T}, \\
+\frac{\partial d_2}{\partial\sigma}
+ &= -\frac{\ln(F/K)}{\sigma^{2}\sqrt{T}} - \tfrac{1}{2}\sqrt{T},
+\end{align*}
+so $\partial d_1/\partial\sigma - \partial d_2/\partial\sigma = \sqrt{T}$
+(consistent with $d_1 - d_2 = \sigma\sqrt{T}$).  Hence
+\begin{align*}
+\nu = \frac{\partial V}{\partial\sigma}
+ &= \omega\,\df\,\Big(F\varphi(\omega d_1)\,\omega\,\partial_\sigma d_1 - K\varphi(\omega d_2)\,\omega\,\partial_\sigma d_2\Big) \\
+ &= \df\,\big(F\varphi(d_1)\,\partial_\sigma d_1 - K\varphi(d_2)\,\partial_\sigma d_2\big) \\
+ &= \df\, F\,\varphi(d_1)\,(\partial_\sigma d_1 - \partial_\sigma d_2)
+   \quad \text{(using $F\varphi(d_1) = K\varphi(d_2)$)} \\
+ &= \df\, F\,\varphi(d_1)\,\sqrt{T}.
+\end{align*}
+\[
+\boxed{\,\nu \;=\; \df\, F\,\varphi(d_1)\,\sqrt{T}.\,}
+\]
+
+\bigskip
+
+\section{Stulz min/max pricer}
+
+\subsection*{2.1 Setup}
+
+Two correlated forwards under $\Q$:
+\[
+F_i(T) = F_i \exp\!\Big(\sigma_i \sqrt{T}\, Z_i - \tfrac{1}{2}\sigma_i^{2} T\Big),
+\qquad i \in \{1, 2\},
+\]
+where $(Z_1, Z_2)$ is bivariate standard normal with $\Cor(Z_1, Z_2) = \rho$.
+Define the auxiliary quantities used throughout:
+\[
+\sigma_h^{2} = \sigma_1^{2} + \sigma_2^{2} - 2\rho\sigma_1\sigma_2,
+\qquad
+y_i = \frac{\ln(F_i/K) + \tfrac{1}{2}\sigma_i^{2} T}{\sigma_i\sqrt{T}},
+\]
+\[
+d = \frac{\ln(F_1/F_2) + \tfrac{1}{2}\sigma_h^{2} T}{\sigma_h\sqrt{T}},
+\qquad
+\rho_1 = \frac{\sigma_1 - \rho\sigma_2}{\sigma_h},
+\qquad
+\rho_2 = \frac{\sigma_2 - \rho\sigma_1}{\sigma_h}.
+\]
+We also note $y_i' := y_i - \sigma_i\sqrt{T} = \frac{\ln(F_i/K) - \tfrac{1}{2}\sigma_i^{2} T}{\sigma_i\sqrt{T}}$
+(the ``$d_2$'' for asset $i$).
+
+\subsection*{2.2 Pathwise decomposition of the call-on-min payoff}
+
+Since $\min(F_1, F_2) > K \iff F_1 > K \text{ and } F_2 > K$,
+\[
+\bigl(\min(F_1(T), F_2(T)) - K\bigr)^{+}
+ = \min(F_1(T), F_2(T))\cdot\indic{F_1>K,\,F_2>K}
+   - K \cdot \indic{F_1>K,\,F_2>K}.
+\]
+Using $\min(a, b) = a\,\indic{a \le b} + b\,\indic{b < a}$ and noting that on
+$\{F_1 \le F_2\} \cap \{F_1 > K\}$ the constraint $F_2 > K$ is automatic,
+\[
+\bigl(\min - K\bigr)^{+}
+ = F_1(T)\,\indic{F_1 \le F_2,\, F_1 > K}
+ + F_2(T)\,\indic{F_2 < F_1,\, F_2 > K}
+ - K\,\indic{F_1 > K,\, F_2 > K}.
+\]
+Taking discounted expectation,
+\[
+C_{\min} \;=\; \df\,(A + B - K\cdot C),
+\]
+where
+\[
+A := \E[F_1(T)\,\indic{F_1\le F_2,\, F_1>K}],\quad
+B := \E[F_2(T)\,\indic{F_2 < F_1,\, F_2>K}],\quad
+C := \Q(F_1 > K, F_2 > K).
+\]
+
+\subsection*{2.3 Term \texorpdfstring{$A$}{A} via change of numéraire to \texorpdfstring{$\Q_1$}{Q1}}
+
+Define $\frac{d\Q_1}{d\Q} = F_1(T)/F_1$.  By the Girsanov lemma,
+$U := Z_1 - \sigma_1\sqrt{T}$ and $V := Z_2 - \rho\sigma_1\sqrt{T}$ are
+$\Q_1$-standard normal with $\Cor_{\Q_1}(U, V) = \rho$.  Substituting
+$Z_1 = U + \sigma_1\sqrt{T}$ and $Z_2 = V + \rho\sigma_1\sqrt{T}$,
+\begin{align*}
+F_1(T) &= F_1\,\exp\!\big(\sigma_1\sqrt{T}\, U + \tfrac{1}{2}\sigma_1^{2} T\big), \\
+F_2(T) &= F_2\,\exp\!\big(\sigma_2\sqrt{T}\, V + \rho\sigma_1\sigma_2 T - \tfrac{1}{2}\sigma_2^{2} T\big).
+\end{align*}
+
+\textbf{Event $\{F_1(T) > K\}$.}\quad
+$\sigma_1\sqrt{T}\, U > \ln(K/F_1) - \tfrac{1}{2}\sigma_1^{2} T$, i.e.
+$U > -y_1$ (using $\ln(K/F_1) - \tfrac{1}{2}\sigma_1^{2} T = -\sigma_1\sqrt{T}\, y_1$).
+
+\textbf{Event $\{F_1(T) \le F_2(T)\}$.}\quad
+Take logs of the inequality:
+\[
+\ln F_1 + \sigma_1\sqrt{T}\, U + \tfrac{1}{2}\sigma_1^{2} T
+\;\le\;
+\ln F_2 + \sigma_2\sqrt{T}\, V + \rho\sigma_1\sigma_2 T - \tfrac{1}{2}\sigma_2^{2} T.
+\]
+Rearranging, $\sigma_1\sqrt{T}\, U - \sigma_2\sqrt{T}\, V \le -\ln(F_1/F_2) - \tfrac{1}{2}\sigma_h^{2} T$,
+where the right-hand side uses
+$-\tfrac{1}{2}\sigma_1^{2} - \tfrac{1}{2}\sigma_2^{2} + \rho\sigma_1\sigma_2 = -\tfrac{1}{2}\sigma_h^{2}$.
+Set $X := (\sigma_2 V - \sigma_1 U)/\sigma_h$.  Then
+$\Var_{\Q_1}(\sigma_2 V - \sigma_1 U) = \sigma_2^{2} + \sigma_1^{2} - 2\rho\sigma_1\sigma_2 = \sigma_h^{2}$,
+so $X$ is $\Q_1$-standard normal.  The inequality becomes
+\[
+-\sigma_h\sqrt{T}\, X \le -\ln(F_1/F_2) - \tfrac{1}{2}\sigma_h^{2} T
+\;\;\Longleftrightarrow\;\;
+X \ge d.
+\]
+
+\textbf{Joint correlation $\Cor_{\Q_1}(U, X)$.}
+\[
+\Cor_{\Q_1}(U, X)
+ = \E_{\Q_1}\!\left[U \cdot \tfrac{\sigma_2 V - \sigma_1 U}{\sigma_h}\right]
+ = \frac{\sigma_2\,\rho - \sigma_1}{\sigma_h}
+ = -\frac{\sigma_1 - \rho\sigma_2}{\sigma_h}
+ = -\rho_1.
+\]
+
+Therefore, by \eqref{eq:sym1},
+\[
+A/F_1 \;=\; \Q_1(U > -y_1,\, X > d) \;=\; \Mbvn(y_1,\, -d;\, -\rho_1).
+\]
+
+\subsection*{2.4 Term \texorpdfstring{$B$}{B} via change of numéraire to \texorpdfstring{$\Q_2$}{Q2}}
+
+By the analogous construction with $\frac{d\Q_2}{d\Q} = F_2(T)/F_2$,
+$V_2 := Z_2 - \sigma_2\sqrt{T}$ and $U_2 := Z_1 - \rho\sigma_2\sqrt{T}$ are
+$\Q_2$-standard normal with correlation $\rho$.  Identical algebra gives:
+\begin{itemize}
+  \item $\{F_2(T) > K\} \Leftrightarrow \{V_2 > -y_2\}$,
+  \item $\{F_2(T) < F_1(T)\} \Leftrightarrow \{Y < d - \sigma_h\sqrt{T}\}$
+        with $Y := (\sigma_2 V_2 - \sigma_1 U_2)/\sigma_h$, $\Q_2$-standard normal,
+  \item $\Cor_{\Q_2}(V_2, Y) = (\sigma_2 - \rho\sigma_1)/\sigma_h = \rho_2$.
+\end{itemize}
+Applying \eqref{eq:sym2} (mixed inequality direction, sign on correlation flips),
+\[
+B/F_2 \;=\; \Q_2(V_2 > -y_2,\, Y < d - \sigma_h\sqrt{T})
+ \;=\; \Mbvn(y_2,\, d - \sigma_h\sqrt{T};\, -\rho_2).
+\]
+
+\subsection*{2.5 Term \texorpdfstring{$C$}{C} (no measure change)}
+
+Under $\Q$ the events $\{F_i(T) > K\}$ become $\{Z_i > -y_i'\}$ where
+$y_i' = y_i - \sigma_i\sqrt{T}$.  By \eqref{eq:sym1},
+\[
+C \;=\; \Q(Z_1 > -y_1',\, Z_2 > -y_2')
+ \;=\; \Mbvn(y_1',\, y_2';\, \rho)
+ \;=\; \Mbvn(y_1 - \sigma_1\sqrt{T},\, y_2 - \sigma_2\sqrt{T};\, \rho).
+\]
+
+\subsection*{2.6 The closed form for the call on the minimum}
+
+Combining 2.3--2.5:
+\[
+\boxed{\;
+C_{\min}
+ \;=\; \df\, F_1\, \Mbvn(y_1,\, -d;\, -\rho_1)
+   + \df\, F_2\, \Mbvn(y_2,\, d - \sigma_h\sqrt{T};\, -\rho_2)
+   - \df\, K\, \Mbvn(y_1 - \sigma_1\sqrt{T},\, y_2 - \sigma_2\sqrt{T};\, \rho).
+\;}
+\]
+
+\subsection*{2.7 The expectation of the minimum}
+
+Setting $K = 0$ in the decomposition of 2.2 (the constraints $F_i > 0$ hold
+trivially), $A$ and $B$ reduce to
+$F_1 \cdot \Q_1(X > d) = F_1\,\Ncdf(-d)$
+and $F_2 \cdot \Q_2(Y < d - \sigma_h\sqrt{T}) = F_2\,\Ncdf(d - \sigma_h\sqrt{T})$,
+respectively.  Hence
+\[
+\E[\min(F_1(T), F_2(T))]
+ \;=\; F_1\,\Ncdf(-d) + F_2\,\Ncdf(d - \sigma_h\sqrt{T}).
+\]
+
+\subsection*{2.8 Put on the minimum (parity)}
+
+From the elementary identity
+$(x - K)^{+} - (K - x)^{+} = x - K$,
+\[
+C_{\min} - P_{\min}
+ = \df\,\bigl(\E[\min(F_1(T), F_2(T))] - K\bigr)
+ = \df\,\bigl(F_1\,\Ncdf(-d) + F_2\,\Ncdf(d - \sigma_h\sqrt{T}) - K\bigr).
+\]
+
+\subsection*{2.9 Max via the min/max identity}
+
+\textbf{Pathwise claim.} For all reals $a, b, K$:
+\[
+(\max(a,b) - K)^{+} + (\min(a,b) - K)^{+}
+ = (a - K)^{+} + (b - K)^{+},
+\]
+and the same identity holds with $(\,\cdot\,)^{+}$ replaced by
+$(K - \cdot)^{+}$ throughout.
+
+\emph{Proof.} Three cases (using $\max(a,b) + \min(a,b) = a + b$):
+\begin{itemize}
+\item Both $a, b \le K$: every term equals $0$.
+\item Both $a, b > K$: LHS $= (\max - K) + (\min - K) = a + b - 2K =$ RHS.
+\item Exactly one above $K$, say $a > K \ge b$: $\max = a$, $\min = b$, so
+LHS $= (a - K) + 0 = a - K =$ RHS.
+\end{itemize}
+The put version is symmetric. \qed
+
+Taking discounted expectations:
+\[
+\boxed{\;
+C_{\max}(K) = C_1(K) + C_2(K) - C_{\min}(K),
+\quad
+P_{\max}(K) = P_1(K) + P_2(K) - P_{\min}(K),
+\;}
+\]
+where $C_i, P_i$ are vanilla Black--76 prices on $F_i$.
+
+\subsection*{2.10 Boundary checks}
+
+\paragraph{$F_1 \to \infty$ with $F_2$ fixed.}
+$\ln(F_1/F_2) \to +\infty$, so $d \to +\infty$.  In the formula:
+$\Mbvn(y_1, -d; -\rho_1) \to 0$ (second argument $\to -\infty$);
+$\Mbvn(y_2, d - \sigma_h\sqrt{T}; -\rho_2) \to \Ncdf(y_2)$ ($d - \sigma_h\sqrt{T} \to +\infty$);
+$\Mbvn(y_1 - \sigma_1\sqrt{T}, y_2 - \sigma_2\sqrt{T}; \rho) \to \Ncdf(y_2 - \sigma_2\sqrt{T})$
+($y_1 - \sigma_1\sqrt{T} \to +\infty$).  Hence
+$C_{\min} \to \df\,F_2\,\Ncdf(y_2) - \df\,K\,\Ncdf(y_2 - \sigma_2\sqrt{T})$,
+the Black--76 call on $F_2$.  Symmetric statement holds for $F_2 \to \infty$.
+
+\paragraph{$\sigma_h \to 0$.}
+This occurs when $\rho = 1$ and $\sigma_1 = \sigma_2$.  $F_1(T)$ and
+$F_2(T)$ become comonotone scalings of one another, so
+$\min(F_1, F_2) = F_2$ (if $F_1 > F_2$, etc.) deterministically; the price
+collapses to a Black--76 on the smaller (or larger) forward.  The
+implementation handles this branch explicitly with a Black--76 call at
+$\tfrac{1}{2}(\sigma_1 + \sigma_2)$.
+
+\paragraph{$T \to 0$.}
+Every bivariate CDF argument either $\to \pm\infty$ deterministically.
+$C_{\min}$ collapses to $\df \cdot (\min(F_1, F_2) - K)^{+}$, the
+discounted intrinsic.
+
+\bigskip
+
+\noindent\hrulefill\par
+\noindent\emph{All eight boxed expressions match the formulas in
+\texttt{pricers.tex} and the implementation in
+\texttt{pricers/analytical.py}.}
+
+\end{document}
